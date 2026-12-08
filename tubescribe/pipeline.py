@@ -1,0 +1,91 @@
+"""Orchestrates: subtitles first, otherwise download audio and run Whisper.
+
+UI-free on purpose so it can be reused by a web app or an MCP server later.
+"""
+
+from __future__ import annotations
+
+import tempfile
+from collections.abc import Callable
+from pathlib import Path
+
+from tubescribe import downloader
+from tubescribe.config import Options
+from tubescribe.errors import TubeScribeError
+from tubescribe.models import Transcript
+from tubescribe.transcriber import ProgressCallback, create_engine
+
+StatusCallback = Callable[[str], None]
+
+
+def run(
+    source: str,
+    opts: Options,
+    on_status: StatusCallback = lambda _: None,
+    on_progress: ProgressCallback | None = None,
+) -> Transcript:
+    if not downloader.is_url(source):
+        path = Path(source).expanduser()
+        if not path.is_file():
+            raise TubeScribeError(f"File not found: {source}")
+        return _transcribe(
+            path,
+            title=path.stem,
+            source=str(path),
+            opts=opts,
+            on_status=on_status,
+            on_progress=on_progress,
+        )
+
+    on_status("Fetching video info")
+    info = downloader.fetch_info(source)
+    title = info.get("title") or info.get("id", "video")
+
+    if opts.use_subtitles:
+        on_status("Looking for existing subtitles")
+        transcript = downloader.fetch_subtitles(info, opts.language)
+        if transcript:
+            return transcript
+        on_status("No subtitles found, falling back to Whisper")
+
+    with tempfile.TemporaryDirectory() as tmp:
+        workdir = opts.output_dir if opts.keep_audio else Path(tmp)
+        workdir.mkdir(parents=True, exist_ok=True)
+        on_status("Downloading audio")
+        audio = downloader.download_audio(source, workdir)
+        return _transcribe(
+            audio,
+            title=title,
+            source=source,
+            opts=opts,
+            on_status=on_status,
+            on_progress=on_progress,
+        )
+
+
+def _transcribe(
+    audio: Path,
+    *,
+    title: str,
+    source: str,
+    opts: Options,
+    on_status: StatusCallback,
+    on_progress: ProgressCallback | None,
+) -> Transcript:
+    on_status(f"Loading Whisper model '{opts.model}' (first run downloads it)")
+    try:
+        engine = create_engine(opts.backend, opts.model)
+    except TubeScribeError:
+        raise
+    except Exception as exc:  # network errors, bad model names, corrupted cache...
+        raise TubeScribeError(f"Could not load model '{opts.model}': {exc}") from exc
+    on_status(f"Transcribing with {engine.name}")
+    segments, language = engine.transcribe(audio, opts.language, on_progress)
+    return Transcript(
+        title=title,
+        segments=segments,
+        language=language,
+        origin="whisper",
+        source=source,
+        extra={"backend": engine.name, "model": opts.model},
+    )

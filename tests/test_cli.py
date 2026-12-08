@@ -1,0 +1,77 @@
+from typer.testing import CliRunner
+
+from tubescribe import downloader, pipeline
+from tubescribe.cli import app
+from tubescribe.models import Segment, Transcript
+
+runner = CliRunner()
+
+
+class FakeEngine:
+    name = "fake"
+
+    def transcribe(self, audio, language, on_progress=None):
+        return [Segment(0, 1, f"audio from {audio.name}")], language or "en"
+
+
+def test_version():
+    result = runner.invoke(app, ["--version"])
+    assert result.exit_code == 0
+    assert "tubescribe" in result.stdout
+
+
+def test_local_file_is_transcribed_and_exported(tmp_path, monkeypatch):
+    media = tmp_path / "lecture.mp4"
+    media.write_bytes(b"")
+    monkeypatch.setattr(pipeline, "create_engine", lambda backend, model: FakeEngine())
+
+    out = tmp_path / "out"
+    result = runner.invoke(
+        app, ["transcribe", str(media), "-o", str(out), "-f", "txt", "-f", "srt"]
+    )
+
+    assert result.exit_code == 0, result.stdout
+    assert (out / "lecture.txt").read_text(
+        encoding="utf-8"
+    ) == "[00:00:00] audio from lecture.mp4\n"
+    assert (out / "lecture.srt").exists()
+
+
+def test_missing_file_shows_friendly_error():
+    result = runner.invoke(app, ["transcribe", "nope.mp4"])
+    assert result.exit_code == 1
+    assert "File not found" in result.stdout
+
+
+def test_url_uses_subtitles_before_whisper(tmp_path, monkeypatch):
+    monkeypatch.setattr(downloader, "fetch_info", lambda url: {"title": "Talk"})
+    monkeypatch.setattr(
+        downloader,
+        "fetch_subtitles",
+        lambda info, lang: Transcript("Talk", [Segment(0, 1, "subbed")], "ja", "subtitles"),
+    )
+
+    def fail(*_):
+        raise AssertionError("audio must not be downloaded when subtitles exist")
+
+    monkeypatch.setattr(downloader, "download_audio", fail)
+
+    result = runner.invoke(app, ["transcribe", "https://youtu.be/x", "-o", str(tmp_path)])
+    assert result.exit_code == 0, result.stdout
+    assert "from subtitles" in result.stdout
+    assert "subbed" in (tmp_path / "Talk.md").read_text(encoding="utf-8")
+
+
+def test_url_falls_back_to_whisper(tmp_path, monkeypatch):
+    audio = tmp_path / "abc.webm"
+    monkeypatch.setattr(downloader, "fetch_info", lambda url: {"title": "Talk"})
+    monkeypatch.setattr(downloader, "fetch_subtitles", lambda info, lang: None)
+    monkeypatch.setattr(downloader, "download_audio", lambda url, workdir: audio)
+    monkeypatch.setattr(pipeline, "create_engine", lambda backend, model: FakeEngine())
+
+    result = runner.invoke(
+        app, ["transcribe", "https://youtu.be/x", "-o", str(tmp_path), "-l", "ja"]
+    )
+    assert result.exit_code == 0, result.stdout
+    assert "from whisper" in result.stdout
+    assert "language: ja" in result.stdout
