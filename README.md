@@ -20,7 +20,8 @@ tubescribe transcribe "https://www.youtube.com/watch?v=..." --language ja
 - **Automatic backend selection** — picks MLX on Apple Silicon when installed, otherwise faster-whisper.
 - **Any source** — anything [yt-dlp](https://github.com/yt-dlp/yt-dlp) supports, or local audio/video files.
 - **Four export formats** — `md` (NotebookLM/LLM-friendly), `txt`, `srt`, `json`.
-- **Live progress** in the terminal with [Rich](https://github.com/Textualize/rich).
+- **MCP server** — Claude, Cursor and other AI clients can call TubeScribe directly: *"summarize this lecture: <URL>"* just works, no copy-pasting.
+- **Live progress** in the terminal with [Rich](https://github.com/Textualize/rich), and streamed to AI clients over MCP.
 
 ## Installation
 
@@ -65,6 +66,45 @@ tubescribe transcribe "URL" --no-subs
 | `--subs / --no-subs` | `--subs` | Prefer existing subtitles |
 | `--keep-audio` | off | Keep the downloaded audio in the output directory |
 
+## Use from AI assistants (MCP)
+
+TubeScribe ships an [MCP](https://modelcontextprotocol.io) server, so an AI assistant can fetch a
+transcript itself and work with it right away:
+
+> **You:** Summarize the key points of this lecture and make 5 review questions: https://youtube.com/watch?v=...
+>
+> **Claude:** *(calls `transcribe`)* Here are the key points...
+
+Find the absolute path of the executable with `poetry run which tubescribe`, then register it.
+
+**Claude Code**
+
+```bash
+claude mcp add tubescribe -- /ABSOLUTE/PATH/TO/tubescribe/.venv/bin/tubescribe mcp
+```
+
+**Claude Desktop** — add to `~/Library/Application Support/Claude/claude_desktop_config.json` and restart:
+
+```json
+{
+  "mcpServers": {
+    "tubescribe": {
+      "command": "/ABSOLUTE/PATH/TO/tubescribe/.venv/bin/tubescribe",
+      "args": ["mcp"]
+    }
+  }
+}
+```
+
+The same command works for Cursor and any other MCP client.
+
+| Tool | What it does |
+| --- | --- |
+| `video_info(url)` | Title, channel, duration and available subtitle languages |
+| `transcribe(source, language?, model?, use_subtitles?)` | Returns a timestamped Markdown transcript and saves a copy |
+
+Transcripts are also saved to `~/TubeScribe/` (override with the `TUBESCRIBE_OUTPUT_DIR` env var).
+
 ### Choosing a model
 
 | Model | Good for |
@@ -90,6 +130,7 @@ flowchart LR
     W --> T[Transcript]
     P --> T
     T --> X[md / txt / srt / json]
+    T --> M[MCP client]
 ```
 
 Auto-generated YouTube captions are intentionally skipped: they lack punctuation and are usually
@@ -99,7 +140,8 @@ less accurate than Whisper, especially for Japanese and Chinese.
 
 ```
 tubescribe/
-├── cli.py          # Typer CLI + Rich progress (the only UI code)
+├── cli.py          # Typer CLI + Rich progress
+├── mcp_server.py   # MCP tools for AI assistants (async, progress streaming)
 ├── pipeline.py     # Orchestration: subtitles first, Whisper fallback — UI-free and reusable
 ├── downloader.py   # yt-dlp wrapper and WebVTT parser
 ├── transcriber.py  # Engine protocol + faster-whisper / MLX implementations
@@ -112,8 +154,10 @@ tubescribe/
 Design notes:
 
 - **Pluggable engines.** Backends implement a tiny `Engine` protocol, so adding another (e.g. whisper.cpp or a cloud API) means writing one class.
-- **UI-free core.** `pipeline.run()` reports through callbacks, so the same code can power a web UI or an MCP server.
-- **Lazy heavy imports.** Model libraries load only when needed; the test suite runs in about a second without downloading any model.
+- **UI-free core.** `pipeline.run()` reports through callbacks; the CLI renders them with Rich, the MCP server forwards them as progress notifications. One pipeline, two front ends.
+- **Async server, blocking work.** Whisper runs in a worker thread (`anyio.to_thread`) so the MCP event loop stays responsive; progress hops back to the loop via `anyio.from_thread`. A lock serializes jobs, and loaded models are cached between calls.
+- **stdout discipline.** In stdio mode stdout *is* the protocol channel, so yt-dlp output is routed through a silent logger and nothing is ever printed.
+- **Lazy heavy imports.** Model libraries load only when needed; the test suite runs in about a second without downloading any model. MCP tests go through a real in-memory MCP client, covering the protocol layer end to end.
 
 ## Development
 
@@ -130,9 +174,10 @@ CI runs lint and tests on Ubuntu and macOS (Apple Silicon) for every push.
 - [x] Subtitle-first extraction with Whisper fallback
 - [x] faster-whisper and MLX backends with auto-selection
 - [x] Markdown / TXT / SRT / JSON export
-- [ ] Batch transcription (playlists, URL lists) and result caching
-- [ ] LLM summaries and key-point extraction
-- [ ] MCP server so AI agents can transcribe videos as a tool
+- [x] MCP server so AI assistants can transcribe videos as a tool
+- [ ] Long videos: chunked transcription, resume after failure, result caching
+- [ ] Batch transcription (playlists, URL lists)
+- [ ] Benchmarks: faster-whisper vs MLX speed and accuracy on Apple Silicon
 - [ ] Web UI
 
 ## Responsible use

@@ -97,5 +97,13 @@ def transcribe(
         console.print(f"  → {export(transcript, fmt, opts.output_dir)}")
 
 
+@app.command()
+def mcp() -> None:
+    """Run as an MCP server (stdio) for Claude, Cursor and other AI clients."""
+    from tubescribe.mcp_server import main as run_server
+
+    run_server()
+
+
 if __name__ == "__main__":
     app()

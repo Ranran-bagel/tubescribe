@@ -5,6 +5,7 @@ from __future__ import annotations
 import importlib.util
 import platform
 from collections.abc import Callable
+from functools import lru_cache
 from pathlib import Path
 from typing import Protocol
 
@@ -102,6 +103,7 @@ def resolve_backend(backend: Backend) -> Backend:
     return backend
 
 
+@lru_cache(maxsize=2)  # keep loaded models warm in long-running processes (MCP server)
 def create_engine(backend: Backend, model: str) -> Engine:
     engines = {Backend.FASTER_WHISPER: FasterWhisperEngine, Backend.MLX: MlxWhisperEngine}
     return engines[resolve_backend(backend)](model)
