@@ -26,6 +26,7 @@ class Transcript:
     language: str | None = None
     origin: Origin = "whisper"
     source: str = ""
+    description: str = ""  # the uploader's video description, often the best summary of a video
     extra: dict[str, str] = field(default_factory=dict)
 
     @property

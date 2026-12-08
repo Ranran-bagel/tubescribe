@@ -48,13 +48,14 @@ def _user_errors() -> Iterator[None]:
 
 @server.tool(annotations=ToolAnnotations(readOnlyHint=True, openWorldHint=True))
 async def video_info(url: str) -> dict[str, Any]:
-    """Get a video's title, channel, duration and available subtitle languages."""
+    """Get a video's title, channel, duration, description and available subtitle languages."""
     with _user_errors():
         info = await anyio.to_thread.run_sync(downloader.fetch_info, url)
     return {
         "title": info.get("title"),
         "channel": info.get("channel") or info.get("uploader"),
         "duration_seconds": info.get("duration"),
+        "description": info.get("description"),
         "language": info.get("language"),
         "subtitle_languages": sorted(info.get("subtitles") or {}),
     }

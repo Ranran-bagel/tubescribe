@@ -19,7 +19,7 @@ tubescribe transcribe "https://www.youtube.com/watch?v=..." --language ja
 - **Fully local speech recognition** — [faster-whisper](https://github.com/SYSTRAN/faster-whisper) on CPU, or [MLX Whisper](https://github.com/ml-explore/mlx-examples/tree/main/whisper) on the Apple Silicon GPU.
 - **Automatic backend selection** — picks MLX on Apple Silicon when installed, otherwise faster-whisper.
 - **Any source** — anything [yt-dlp](https://github.com/yt-dlp/yt-dlp) supports, or local audio/video files.
-- **Four export formats** — `md` (NotebookLM/LLM-friendly), `txt`, `srt`, `json`.
+- **Four export formats** — `md` (NotebookLM/LLM-friendly, includes the video description), `txt`, `srt`, `json`.
 - **MCP server** — Claude, Cursor and other AI clients can call TubeScribe directly: *"summarize this lecture: <URL>"* just works, no copy-pasting.
 - **Live progress** in the terminal with [Rich](https://github.com/Textualize/rich), and streamed to AI clients over MCP.
 
@@ -101,7 +101,7 @@ The same command works for Cursor and any other MCP client.
 
 | Tool | What it does |
 | --- | --- |
-| `video_info(url)` | Title, channel, duration and available subtitle languages |
+| `video_info(url)` | Title, channel, duration, description and available subtitle languages |
 | `transcribe(source, language?, model?, use_subtitles?)` | Returns a timestamped Markdown transcript and saves a copy |
 
 Transcripts are also saved to `~/TubeScribe/` (override with the `TUBESCRIBE_OUTPUT_DIR` env var).

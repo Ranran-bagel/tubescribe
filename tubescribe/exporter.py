@@ -48,6 +48,8 @@ def to_markdown(t: Transcript) -> str:
         f"- **Transcribed from:** {t.origin}",
         "",
     ]
+    if t.description:  # verbatim: keeps line breaks and can't pass for headings or transcript
+        lines += ["## Description", "", "```text", t.description.strip(), "```", ""]
     for start, chunk in _sections(t.segments, MD_SECTION_SECONDS):
         lines += [f"## [{timestamp(start)}]", "", " ".join(s.text for s in chunk), ""]
     return "\n".join(lines)
