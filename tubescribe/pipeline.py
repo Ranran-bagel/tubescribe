@@ -32,6 +32,7 @@ def run(
             path,
             title=path.stem,
             source=str(path),
+            duration=_media_duration(path),
             opts=opts,
             on_status=on_status,
             on_progress=on_progress,
@@ -58,6 +59,7 @@ def run(
             title=title,
             source=source,
             description=info.get("description") or "",
+            duration=info.get("duration"),
             opts=opts,
             on_status=on_status,
             on_progress=on_progress,
@@ -70,6 +72,7 @@ def _transcribe(
     title: str,
     source: str,
     description: str = "",
+    duration: float | None = None,
     opts: Options,
     on_status: StatusCallback,
     on_progress: ProgressCallback | None,
@@ -92,5 +95,17 @@ def _transcribe(
         origin="whisper",
         source=source,
         description=description,
+        duration=duration,
         extra={"backend": engine.name, "model": opts.model},
     )
+
+
+def _media_duration(path: Path) -> float | None:
+    """Length of a local media file in seconds, or None if it can't be read."""
+    import av
+
+    try:
+        with av.open(str(path)) as container:
+            return container.duration / av.time_base if container.duration else None
+    except av.FFmpegError:
+        return None

@@ -96,7 +96,7 @@ def test_is_url():
     assert not is_url("lecture.mp4")
 
 
-def test_fetch_subtitles_keeps_the_video_description(monkeypatch):
+def test_fetch_subtitles_keeps_the_video_description_and_length(monkeypatch):
     class FakeYDL:
         def __init__(self, params): ...
         def __enter__(self):
@@ -113,9 +113,11 @@ def test_fetch_subtitles_keeps_the_video_description(monkeypatch):
     info = {
         "title": "t",
         "description": "Top 5 gadgets",
+        "duration": 280,
         "subtitles": {"ja": [{"ext": "vtt", "url": "x"}]},
     }
-    assert downloader.fetch_subtitles(info, "ja").description == "Top 5 gadgets"
+    transcript = downloader.fetch_subtitles(info, "ja")
+    assert (transcript.description, transcript.duration) == ("Top 5 gadgets", 280)
 
 
 def test_fetch_subtitles_returns_none_without_manual_tracks():

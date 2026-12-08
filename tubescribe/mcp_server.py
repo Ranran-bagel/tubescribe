@@ -6,6 +6,7 @@ in stdio mode stdout *is* the protocol channel.
 
 from __future__ import annotations
 
+import math
 import os
 from collections.abc import Iterator
 from contextlib import contextmanager
@@ -21,7 +22,8 @@ from pydantic import Field
 from tubescribe import downloader, frames, pipeline
 from tubescribe.config import DEFAULT_MODEL, Format, Options
 from tubescribe.errors import TubeScribeError
-from tubescribe.exporter import export, to_markdown
+from tubescribe.exporter import describe_coverage, export, to_markdown
+from tubescribe.models import Transcript
 
 OUTPUT_DIR = Path(os.environ.get("TUBESCRIBE_OUTPUT_DIR", Path.home() / "TubeScribe"))
 
@@ -34,7 +36,8 @@ server = MCPServer(
         "`video_frames` shows what is on screen: keyframes in one image plus their times and "
         "file paths. Images cost more than text: read the transcript first, use frames only "
         "when it and the description don't say enough, and choose `max_frames` (1-16, "
-        "default 8) by how much the picture matters."
+        "default 8) by how much the picture matters. When `transcribe` finds little or no "
+        "speech, the content is on screen: use `video_frames`."
     ),
 )
 
@@ -101,7 +104,20 @@ async def transcribe(
             transcript = await anyio.to_thread.run_sync(job)
 
     saved = export(transcript, Format.MD, OUTPUT_DIR)
-    return f"{to_markdown(transcript)}\n---\nSaved to: {saved}\n"
+    return f"{_coverage_hint(transcript)}{to_markdown(transcript)}\n---\nSaved to: {saved}\n"
+
+
+def _coverage_hint(transcript: Transcript) -> str:
+    """A first line pointing the client at `video_frames` when the speech leaves gaps."""
+    coverage = transcript.coverage()
+    if coverage is None or not coverage.is_low:
+        return ""
+    start, end = math.floor(coverage.gap[0]), math.ceil(coverage.gap[1])
+    return (
+        f"> **Little speech:** {describe_coverage(coverage)}. What happens without speech is "
+        f"probably on screen: call `video_frames` with start={start}, end={end} to see that "
+        "stretch, or over the whole video with 12-16 frames.\n\n"
+    )
 
 
 @server.tool(annotations=ToolAnnotations(readOnlyHint=False, openWorldHint=True))
@@ -119,7 +135,8 @@ async def video_frames(
     Every frame costs image tokens:
     - 2-4: mostly someone talking, or just to see what the video looks like
     - 8 (the default when you don't choose): a general overview
-    - 12-16: slides, demos or on-screen text carry the content
+    - 12-16: slides, demos or on-screen text carry the content, or the transcript covers
+      little of the video (see its "Speech coverage" line)
     Frames are taken where the picture changes and near-duplicates are dropped, so you may get
     fewer. To look closer at a moment the transcript points to ("as you can see here"), call
     again with start/end around it.

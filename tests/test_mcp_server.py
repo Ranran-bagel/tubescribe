@@ -77,6 +77,33 @@ async def test_transcribe_local_file_streams_progress_and_saves(tmp_path):
 
 
 @pytest.mark.anyio
+@pytest.mark.parametrize(
+    ("length", "hint"),
+    [
+        (600.0, "> **Little speech:** 2% of 00:10:00 (2 segments)"),  # speech ends at 0:10
+        (10.0, None),  # speech all the way through
+        (None, None),  # unknown length
+    ],
+)
+async def test_transcribe_points_to_video_frames_when_speech_is_sparse(
+    tmp_path, monkeypatch, length, hint
+):
+    media = tmp_path / "talk.mp4"
+    media.write_bytes(b"")
+    monkeypatch.setattr(pipeline, "_media_duration", lambda path: length)
+
+    async with Client(mcp_server.server) as client:
+        result = await client.call_tool("transcribe", {"source": str(media)})
+
+    text = result.content[0].text
+    if hint:
+        assert text.startswith(hint)  # first thing the client reads
+        assert "`video_frames` with start=10, end=600" in text
+    else:
+        assert "Little speech" not in text and "video_frames" not in text
+
+
+@pytest.mark.anyio
 async def test_errors_are_reported_to_the_client():
     async with Client(mcp_server.server) as client:
         result = await client.call_tool("transcribe", {"source": "/no/such/file.mp4"})
@@ -123,6 +150,7 @@ async def test_video_frames_lets_the_client_choose_how_many_frames():
     schema = tools["video_frames"].input_schema["properties"]["max_frames"]
     assert (schema["default"], schema["minimum"], schema["maximum"]) == (8, 1, 16)
     assert "Read the transcript first" in tools["video_frames"].description
+    assert "Speech coverage" in tools["video_frames"].description
 
 
 @pytest.mark.anyio

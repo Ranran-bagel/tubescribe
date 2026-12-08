@@ -69,6 +69,19 @@ def test_markdown_has_no_description_section_without_one(transcript):
     assert "## Description" not in to_markdown(transcript)
 
 
+def test_markdown_shows_how_much_of_the_video_has_speech(transcript):
+    transcript.duration = 280.0
+    transcript.segments = [Segment(268.0, 280.0, "Thanks for watching.")]
+    assert (
+        "- **Speech coverage:** 4% of 00:04:40 (1 segment), first speech at 00:04:28, "
+        "longest stretch without speech 00:00:00–00:04:28\n"
+    ) in to_markdown(transcript)
+
+
+def test_markdown_has_no_coverage_line_without_the_video_length(transcript):
+    assert "Speech coverage" not in to_markdown(transcript)
+
+
 def test_safe_filename_keeps_unicode():
     assert safe_filename("Lecture 1: Intro / 概要") == "Lecture_1_Intro_概要"
     assert safe_filename("///") == "transcript"

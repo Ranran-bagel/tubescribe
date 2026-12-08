@@ -8,7 +8,7 @@ from dataclasses import asdict
 from pathlib import Path
 
 from tubescribe.config import Format
-from tubescribe.models import Segment, Transcript
+from tubescribe.models import Coverage, Segment, Transcript
 
 MD_SECTION_SECONDS = 60
 
@@ -46,8 +46,10 @@ def to_markdown(t: Transcript) -> str:
     lines += [
         f"- **Language:** {t.language or 'unknown'}",
         f"- **Transcribed from:** {t.origin}",
-        "",
     ]
+    if coverage := t.coverage():  # tells a reader (or an AI) when the content is on screen
+        lines.append(f"- **Speech coverage:** {describe_coverage(coverage)}")
+    lines.append("")
     if t.description:  # verbatim: keeps line breaks and can't pass for headings or transcript
         lines += ["## Description", "", "```text", t.description.strip(), "```", ""]
     for start, chunk in _sections(t.segments, MD_SECTION_SECONDS):
@@ -69,6 +71,16 @@ def safe_filename(name: str, max_length: int = 80) -> str:
     """Keep letters of any script, digits, '-', '_' and '.'; collapse everything else."""
     cleaned = re.sub(r"[^\w.-]+", "_", name).strip("._")
     return cleaned[:max_length] or "transcript"
+
+
+def describe_coverage(c: Coverage) -> str:
+    """'4% of 00:04:40 (1 segment), first speech at 00:04:28, longest stretch ...'"""
+    plural = "" if c.segments == 1 else "s"
+    return (
+        f"{c.ratio:.0%} of {timestamp(c.duration)} ({c.segments} segment{plural}), "
+        f"first speech at {timestamp(c.first)}, "
+        f"longest stretch without speech {timestamp(c.gap[0])}–{timestamp(c.gap[1])}"
+    )
 
 
 def _sections(segments: list[Segment], window: float):
