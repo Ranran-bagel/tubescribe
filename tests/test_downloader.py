@@ -1,4 +1,7 @@
+import io
+
 import pytest
+import yt_dlp
 
 from tubescribe import downloader
 from tubescribe.downloader import is_url, parse_vtt, pick_language
@@ -28,6 +31,45 @@ def test_parse_vtt_strips_markup_dedupes_and_parses_hours():
     assert segments[0].start == 1.0
     assert segments[0].end == 3.5
     assert segments[1].start == pytest.approx(3605.25)
+
+
+# Shaped like real uploader captions of a music-heavy video: sound cues, then speech
+SOUND_VTT = """WEBVTT
+
+00:00:00.000 --> 00:00:01.840
+[intro music]
+
+00:00:07.040 --> 00:01:02.000
+(happy up-beat music)
+
+00:01:03.000 --> 00:01:05.000
+♪～
+
+00:01:06.000 --> 00:01:07.000
+（拍手）
+
+00:01:08.000 --> 00:01:09.000
+[Music] ♪
+
+00:04:28.520 --> 00:04:30.520
+Welcome back.
+
+00:04:31.140 --> 00:04:31.820
+(laughs) That was close.
+
+00:04:32.000 --> 00:04:33.000
+（笑）そうですね
+"""
+
+
+def test_parse_vtt_drops_sound_only_cues_and_keeps_speech():
+    segments = parse_vtt(SOUND_VTT)
+    assert [s.text for s in segments] == [
+        "Welcome back.",
+        "(laughs) That was close.",
+        "（笑）そうですね",
+    ]
+    assert segments[0].start == pytest.approx(268.52)
 
 
 def test_parse_vtt_handles_windows_newlines():
@@ -62,3 +104,18 @@ def test_fetch_subtitles_returns_none_without_manual_tracks():
 def test_fetch_subtitles_requires_vtt_track():
     info = {"title": "t", "subtitles": {"ja": [{"ext": "srv3", "url": "x"}]}}
     assert downloader.fetch_subtitles(info, "ja") is None
+
+
+def test_fetch_subtitles_with_only_sound_cues_falls_back_to_whisper(monkeypatch):
+    class FakeYDL:
+        def __init__(self, params): ...
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *exc): ...
+        def urlopen(self, url):
+            return io.BytesIO(b"WEBVTT\n\n00:00:00.000 --> 00:04:40.000\n[Music]\n")
+
+    monkeypatch.setattr(yt_dlp, "YoutubeDL", FakeYDL)
+    info = {"title": "t", "subtitles": {"en": [{"ext": "vtt", "url": "x"}]}}
+    assert downloader.fetch_subtitles(info, "en") is None

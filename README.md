@@ -15,7 +15,7 @@ tubescribe transcribe "https://www.youtube.com/watch?v=..." --language ja
 
 ## Features
 
-- **Subtitle-first** — uses uploader-provided subtitles when they exist (instant, exact), and only falls back to Whisper when they don't.
+- **Subtitle-first** — uses uploader-provided subtitles when they exist (instant, exact), and only falls back to Whisper when they don't. Sound-only cues such as `[Music]` or `(phone rings)` are dropped, so the text is ready for LLMs.
 - **Fully local speech recognition** — [faster-whisper](https://github.com/SYSTRAN/faster-whisper) on CPU, or [MLX Whisper](https://github.com/ml-explore/mlx-examples/tree/main/whisper) on the Apple Silicon GPU.
 - **Automatic backend selection** — picks MLX on Apple Silicon when installed, otherwise faster-whisper.
 - **Any source** — anything [yt-dlp](https://github.com/yt-dlp/yt-dlp) supports, or local audio/video files.
@@ -125,7 +125,7 @@ flowchart LR
     A[Source] --> B{URL?}
     B -- no --> W[Whisper engine]
     B -- yes --> C[yt-dlp: metadata]
-    C --> D{Uploaded subtitles?}
+    C --> D{Uploaded subtitles<br>with speech?}
     D -- yes --> P[Parse WebVTT]
     D -- no --> E[Download audio] --> W
     W --> T[Transcript]

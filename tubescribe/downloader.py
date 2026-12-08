@@ -12,6 +12,8 @@ from tubescribe.models import Segment, Transcript
 _TIMESTAMP = r"(?:(\d+):)?(\d{2}):(\d{2})[.,](\d{3})"
 _CUE_LINE = re.compile(rf"{_TIMESTAMP}\s+-->\s+{_TIMESTAMP}")
 _TAG = re.compile(r"<[^>]+>")
+# Sound descriptions such as "[Music]", "(phone rings)", "（拍手）" and "♪": not speech
+_SOUND = re.compile(r"\[[^\]]*\]|\([^)]*\)|（[^）]*）|【[^】]*】|[♪♫♬]")
 
 
 def is_url(source: str) -> bool:
@@ -42,9 +44,12 @@ def fetch_subtitles(info: dict[str, Any], language: str | None) -> Transcript | 
     with yt_dlp.YoutubeDL({"quiet": True}) as ydl:
         raw = ydl.urlopen(vtt["url"]).read().decode("utf-8")
 
+    segments = parse_vtt(raw)
+    if not segments:  # e.g. only "[Music]" cues: let Whisper listen instead
+        return None
     return Transcript(
         title=info.get("title") or info.get("id", "video"),
-        segments=parse_vtt(raw),
+        segments=segments,
         language=lang,
         origin="subtitles",
         source=info.get("webpage_url", ""),
@@ -79,7 +84,11 @@ def pick_language(available: list[str], preferred: str | None) -> str | None:
 
 
 def parse_vtt(content: str) -> list[Segment]:
-    """Parse WebVTT into segments, stripping markup and repeated lines."""
+    """Parse WebVTT into segments, stripping markup, repeated lines and sound-only cues.
+
+    A cue that mixes speech and a sound description, like "(laughs) Sure.", is kept as is:
+    parentheses inside speech can be real content.
+    """
     segments: list[Segment] = []
     for block in re.split(r"\n\s*\n", content.replace("\r\n", "\n")):
         lines = block.strip().split("\n")
@@ -92,9 +101,14 @@ def parse_vtt(content: str) -> list[Segment]:
         start, end = _seconds(match.groups()[:4]), _seconds(match.groups()[4:])
         text = " ".join(_TAG.sub("", line).strip() for line in lines[cue_index + 1 :]).strip()
 
-        if text and not (segments and segments[-1].text == text):
+        if _is_speech(text) and not (segments and segments[-1].text == text):
             segments.append(Segment(start, end, text))
     return segments
+
+
+def _is_speech(text: str) -> bool:
+    """False for empty cues and cues that only describe sounds, like "(phone rings)"."""
+    return re.search(r"\w", _SOUND.sub("", text)) is not None
 
 
 def _seconds(parts: tuple[str | None, ...]) -> float:
