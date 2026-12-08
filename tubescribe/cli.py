@@ -127,7 +127,7 @@ def keyframes(
             raise typer.Exit(1) from exc
 
     console.print(f"[green]✓[/green] {len(frame_set.frames)} keyframes")
-    console.print(f"  → {frame_set.sheet}")
+    console.print(f"  → {frame_set.sheet}", soft_wrap=True)  # no line breaks inside the path
 
 
 @app.command()
