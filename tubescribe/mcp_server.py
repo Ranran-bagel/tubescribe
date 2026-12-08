@@ -10,14 +10,15 @@ import os
 from collections.abc import Iterator
 from contextlib import contextmanager
 from pathlib import Path
-from typing import Any
+from typing import Annotated, Any
 
 import anyio
-from mcp.server.mcpserver import Context, MCPServer
+from mcp.server.mcpserver import Context, Image, MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
 from mcp.types import ToolAnnotations
+from pydantic import Field
 
-from tubescribe import downloader, pipeline
+from tubescribe import downloader, frames, pipeline
 from tubescribe.config import DEFAULT_MODEL, Format, Options
 from tubescribe.errors import TubeScribeError
 from tubescribe.exporter import export, to_markdown
@@ -29,7 +30,11 @@ server = MCPServer(
     instructions=(
         "Transcribe online videos or local media files on the user's machine. "
         "Call `video_info` first if you need the title, duration or subtitle languages. "
-        "`transcribe` returns a timestamped Markdown transcript you can summarize or quote."
+        "`transcribe` returns a timestamped Markdown transcript you can summarize or quote. "
+        "`video_frames` shows what is on screen: keyframes in one image plus their times and "
+        "file paths. Images cost more than text: read the transcript first, use frames only "
+        "when it and the description don't say enough, and choose `max_frames` (1-16, "
+        "default 8) by how much the picture matters."
     ),
 )
 
@@ -97,6 +102,55 @@ async def transcribe(
 
     saved = export(transcript, Format.MD, OUTPUT_DIR)
     return f"{to_markdown(transcript)}\n---\nSaved to: {saved}\n"
+
+
+@server.tool(annotations=ToolAnnotations(readOnlyHint=False, openWorldHint=True))
+async def video_frames(
+    source: str,
+    ctx: Context,
+    max_frames: Annotated[int, Field(ge=1, le=frames.MAX_FRAMES)] = frames.DEFAULT_FRAMES,
+    start: Annotated[float, Field(ge=0)] = 0,
+    end: float | None = None,
+) -> list[str | Image]:
+    """Show what is on screen: keyframes as one contact-sheet image, plus text with their times
+    and saved file paths.
+
+    Read the transcript first (`transcribe`), then decide how many frames the question needs.
+    Every frame costs image tokens:
+    - 2-4: mostly someone talking, or just to see what the video looks like
+    - 8 (the default when you don't choose): a general overview
+    - 12-16: slides, demos or on-screen text carry the content
+    Frames are taken where the picture changes and near-duplicates are dropped, so you may get
+    fewer. To look closer at a moment the transcript points to ("as you can see here"), call
+    again with start/end around it.
+
+    Args:
+        source: Video URL (YouTube etc.) or absolute path to a local video file.
+        max_frames: At most this many frames, 1-16. Defaults to 8.
+        start: Start of the range to look at, in seconds.
+        end: End of the range, in seconds. Defaults to the end of the video.
+    """
+
+    def job() -> frames.FrameSet:
+        return frames.run(
+            source,
+            OUTPUT_DIR,
+            max_frames=max_frames,
+            start=start,
+            end=end,
+            on_status=lambda msg: anyio.from_thread.run(ctx.report_progress, 0, None, msg),
+        )
+
+    async with _job_lock:
+        with _user_errors():
+            frame_set = await anyio.to_thread.run_sync(job)
+
+    text = frames.describe(frame_set) + (
+        "\nThe contact sheet is attached as an image. If you can't see it, open the contact "
+        "sheet or the frame files above with an image tool. Frame times line up with "
+        "`transcribe` timestamps.\n"
+    )
+    return [text, Image(path=frame_set.sheet)]
 
 
 def main() -> None:

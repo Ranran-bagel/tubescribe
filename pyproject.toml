@@ -13,6 +13,7 @@ dependencies = [
     "typer>=0.12",
     "rich>=13.0",
     "mcp>=2.0,<3",
+    "pillow>=10.1",  # keyframe contact sheets (10.1+ for the scalable default font)
 ]
 
 [project.optional-dependencies]

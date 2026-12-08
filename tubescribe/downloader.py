@@ -67,6 +67,17 @@ def download_audio(url: str, workdir: Path) -> Path:
     return Path(info["requested_downloads"][0]["filepath"])
 
 
+def download_video(url: str, workdir: Path) -> tuple[Path, dict[str, Any]]:
+    """Download a low-resolution video-only stream for keyframes; reuse it if already there."""
+    opts = {
+        # 480p keeps on-screen text legible; H.264 (avc1) decodes fastest
+        "format": "bv*[height<=480][vcodec^=avc1]/bv*[height<=480]/b[height<=480]/wv*/w",
+        "outtmpl": str(workdir / "%(id)s.%(ext)s"),
+    }
+    info = _run_ytdlp(url, opts, download=True)
+    return Path(info["requested_downloads"][0]["filepath"]), info
+
+
 def pick_language(available: list[str], preferred: str | None) -> str | None:
     """Choose a subtitle track: exact match, then same base language (ja ~ ja-JP)."""
     if not available:
