@@ -58,6 +58,17 @@ def test_markdown_groups_by_minute(transcript):
     assert "## [00:01:05]\n\nNext topic." in md
 
 
+def test_markdown_shows_the_description_verbatim_before_the_transcript(transcript):
+    transcript.description = "Top 5 gadgets:\n5. Bracelet\n# not a heading\n"
+    md = to_markdown(transcript)
+    assert "## Description\n\n```text\nTop 5 gadgets:\n5. Bracelet\n# not a heading\n```\n" in md
+    assert md.index("## Description") < md.index("## [00:00:00]")
+
+
+def test_markdown_has_no_description_section_without_one(transcript):
+    assert "## Description" not in to_markdown(transcript)
+
+
 def test_safe_filename_keeps_unicode():
     assert safe_filename("Lecture 1: Intro / 概要") == "Lecture_1_Intro_概要"
     assert safe_filename("///") == "transcript"

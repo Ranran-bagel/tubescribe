@@ -81,7 +81,9 @@ def test_url_uses_subtitles_before_whisper(tmp_path, monkeypatch):
 
 def test_url_falls_back_to_whisper(tmp_path, monkeypatch):
     audio = tmp_path / "abc.webm"
-    monkeypatch.setattr(downloader, "fetch_info", lambda url: {"title": "Talk"})
+    monkeypatch.setattr(
+        downloader, "fetch_info", lambda url: {"title": "Talk", "description": "About AI"}
+    )
     monkeypatch.setattr(downloader, "fetch_subtitles", lambda info, lang: None)
     monkeypatch.setattr(downloader, "download_audio", lambda url, workdir: audio)
     monkeypatch.setattr(pipeline, "create_engine", lambda backend, model: FakeEngine())
@@ -92,3 +94,4 @@ def test_url_falls_back_to_whisper(tmp_path, monkeypatch):
     assert result.exit_code == 0, result.stdout
     assert "from whisper" in result.stdout
     assert "language: ja" in result.stdout
+    assert "```text\nAbout AI\n```" in (tmp_path / "Talk.md").read_text(encoding="utf-8")

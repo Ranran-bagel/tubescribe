@@ -29,7 +29,12 @@ def fakes(tmp_path, monkeypatch):
     monkeypatch.setattr(
         downloader,
         "fetch_info",
-        lambda url: {"title": "Lecture", "duration": 600, "subtitles": {"ja": [], "en": []}},
+        lambda url: {
+            "title": "Lecture",
+            "description": "Week 1 of the course",
+            "duration": 600,
+            "subtitles": {"ja": [], "en": []},
+        },
     )
 
 
@@ -46,6 +51,7 @@ async def test_video_info():
         result = await client.call_tool("video_info", {"url": "https://youtu.be/x"})
     assert result.structured_content["title"] == "Lecture"
     assert result.structured_content["subtitle_languages"] == ["en", "ja"]
+    assert result.structured_content["description"] == "Week 1 of the course"
 
 
 @pytest.mark.anyio

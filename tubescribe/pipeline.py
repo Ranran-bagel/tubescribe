@@ -57,6 +57,7 @@ def run(
             audio,
             title=title,
             source=source,
+            description=info.get("description") or "",
             opts=opts,
             on_status=on_status,
             on_progress=on_progress,
@@ -68,6 +69,7 @@ def _transcribe(
     *,
     title: str,
     source: str,
+    description: str = "",
     opts: Options,
     on_status: StatusCallback,
     on_progress: ProgressCallback | None,
@@ -89,5 +91,6 @@ def _transcribe(
         language=language,
         origin="whisper",
         source=source,
+        description=description,
         extra={"backend": engine.name, "model": opts.model},
     )

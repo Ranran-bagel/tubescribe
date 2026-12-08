@@ -96,6 +96,28 @@ def test_is_url():
     assert not is_url("lecture.mp4")
 
 
+def test_fetch_subtitles_keeps_the_video_description(monkeypatch):
+    class FakeYDL:
+        def __init__(self, params): ...
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *exc): ...
+        def urlopen(self, url):
+            return self  # the response: only read() is used
+
+        def read(self):
+            return VTT.encode()
+
+    monkeypatch.setattr("yt_dlp.YoutubeDL", FakeYDL)
+    info = {
+        "title": "t",
+        "description": "Top 5 gadgets",
+        "subtitles": {"ja": [{"ext": "vtt", "url": "x"}]},
+    }
+    assert downloader.fetch_subtitles(info, "ja").description == "Top 5 gadgets"
+
+
 def test_fetch_subtitles_returns_none_without_manual_tracks():
     info = {"title": "t", "subtitles": {}, "automatic_captions": {"ja": [{"ext": "vtt"}]}}
     assert downloader.fetch_subtitles(info, "ja") is None
