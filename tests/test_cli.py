@@ -2,7 +2,7 @@ from types import SimpleNamespace
 
 from typer.testing import CliRunner
 
-from tubescribe import downloader, pipeline
+from tubescribe import downloader, frames, pipeline
 from tubescribe.cli import app
 from tubescribe.models import Segment, Transcript
 
@@ -20,6 +20,17 @@ def test_version():
     result = runner.invoke(app, ["--version"])
     assert result.exit_code == 0
     assert "tubescribe" in result.stdout
+
+
+def test_frames_command_prints_the_contact_sheet(tmp_path, monkeypatch):
+    sheet = tmp_path / "Talk_frames" / "sheet.jpg"
+    frame_set = frames.FrameSet("Talk", "x.mp4", 9.0, 0.0, 9.0, [], sheet)
+    monkeypatch.setattr(frames, "run", lambda source, output, **kw: frame_set)
+
+    result = runner.invoke(app, ["frames", "x.mp4", "-n", "4", "-o", str(tmp_path)])
+
+    assert result.exit_code == 0, result.stdout
+    assert "sheet.jpg" in result.stdout
 
 
 def test_local_file_is_transcribed_and_exported(tmp_path, monkeypatch):

@@ -2,8 +2,9 @@
 
 import pytest
 from mcp.client import Client
+from PIL import Image
 
-from tubescribe import downloader, mcp_server, pipeline
+from tubescribe import downloader, frames, mcp_server, pipeline
 from tubescribe.models import Segment
 
 
@@ -34,10 +35,10 @@ def fakes(tmp_path, monkeypatch):
 
 
 @pytest.mark.anyio
-async def test_lists_both_tools():
+async def test_lists_all_tools():
     async with Client(mcp_server.server) as client:
         names = {tool.name for tool in (await client.list_tools()).tools}
-    assert names == {"transcribe", "video_info"}
+    assert names == {"transcribe", "video_info", "video_frames"}
 
 
 @pytest.mark.anyio
@@ -75,3 +76,43 @@ async def test_errors_are_reported_to_the_client():
         result = await client.call_tool("transcribe", {"source": "/no/such/file.mp4"})
     assert result.is_error
     assert "File not found" in result.content[0].text
+
+
+@pytest.mark.anyio
+async def test_video_frames_returns_text_and_the_contact_sheet(tmp_path, monkeypatch):
+    sheet = tmp_path / "sheet.jpg"
+    Image.new("RGB", (8, 8), "red").save(sheet)
+    frame_set = frames.FrameSet(
+        title="Lecture",
+        source="https://youtu.be/x",
+        duration=60.0,
+        start=0.0,
+        end=60.0,
+        frames=[frames.Keyframe(5.0, tmp_path / "00-00-05.000.jpg")],
+        sheet=sheet,
+    )
+    requests = []
+
+    def fake_run(source, output_dir, **kw):
+        requests.append(kw)
+        return frame_set
+
+    monkeypatch.setattr(frames, "run", fake_run)
+    async with Client(mcp_server.server) as client:
+        result = await client.call_tool(
+            "video_frames", {"source": "https://youtu.be/x", "max_frames": 4, "start": 30}
+        )
+
+    text, image = result.content
+    assert requests[0]["max_frames"] == 4 and requests[0]["start"] == 30
+    assert text.type == "text"
+    assert str(sheet) in text.text and "| 1 | 00:00:05 |" in text.text  # text-only fallback
+    assert image.type == "image" and image.mime_type == "image/jpeg"
+
+
+@pytest.mark.anyio
+async def test_video_frames_reports_bad_requests():
+    async with Client(mcp_server.server) as client:
+        result = await client.call_tool("video_frames", {"source": "x.mp4", "max_frames": 99})
+    assert result.is_error
+    assert "max_frames" in result.content[0].text

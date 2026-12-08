@@ -22,6 +22,7 @@ tubescribe transcribe "https://www.youtube.com/watch?v=..." --language ja
 - **Four export formats** — `md` (NotebookLM/LLM-friendly), `txt`, `srt`, `json`.
 - **MCP server** — Claude, Cursor and other AI clients can call TubeScribe directly: *"summarize this lecture: <URL>"* just works, no copy-pasting.
 - **Live progress** in the terminal with [Rich](https://github.com/Textualize/rich), and streamed to AI clients over MCP.
+- **Keyframes for what's on screen** — frames where the picture changes, tiled into one small contact sheet, so an AI can see slides, demos and on-screen text without the cost of many images. Times and file paths come back as text too, for clients that can't show images.
 
 ## Installation
 
@@ -55,6 +56,10 @@ tubescribe transcribe lecture.mp4
 
 # Ignore existing subtitles and always run Whisper
 tubescribe transcribe "URL" --no-subs
+
+# Keyframes + contact sheet → outputs/<title>_frames/ (then zoom into 2:30–3:50)
+tubescribe frames "URL"
+tubescribe frames "URL" --start 150 --end 230 -n 6
 ```
 
 | Option | Default | Description |
@@ -97,14 +102,31 @@ claude mcp add tubescribe -- /ABSOLUTE/PATH/TO/tubescribe/.venv/bin/tubescribe m
 }
 ```
 
+**Codex** (CLI and desktop app) — add to `~/.codex/config.toml`:
+
+```toml
+[mcp_servers.tubescribe]
+command = "/ABSOLUTE/PATH/TO/tubescribe/.venv/bin/tubescribe"
+args = ["mcp"]
+tool_timeout_sec = 600  # Whisper on a long video takes longer than the 60 s default
+```
+
 The same command works for Cursor and any other MCP client.
 
 | Tool | What it does |
 | --- | --- |
 | `video_info(url)` | Title, channel, duration and available subtitle languages |
 | `transcribe(source, language?, model?, use_subtitles?)` | Returns a timestamped Markdown transcript and saves a copy |
+| `video_frames(source, max_frames?, start?, end?)` | Keyframes as one contact-sheet image, plus their times and saved file paths as text |
 
 Transcripts are also saved to `~/TubeScribe/` (override with the `TUBESCRIBE_OUTPUT_DIR` env var).
+Keyframes go to `<title>_frames/` there, and the low-resolution video they come from is cached in
+`.videos/`, so looking closer at one part of a video doesn't download it again.
+
+**Keeping image costs down.** `video_frames` takes frames at scene changes instead of a fixed
+interval, drops near-duplicates, splits the range into `max_frames` equal parts so the whole video
+is covered, and tiles everything into one image (384 px per frame). The server tells the AI to
+read the transcript and description first and only ask for frames when they aren't enough.
 
 ### Choosing a model
 

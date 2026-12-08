@@ -13,11 +13,11 @@ from pathlib import Path
 from typing import Any
 
 import anyio
-from mcp.server.mcpserver import Context, MCPServer
+from mcp.server.mcpserver import Context, Image, MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
 from mcp.types import ToolAnnotations
 
-from tubescribe import downloader, pipeline
+from tubescribe import downloader, frames, pipeline
 from tubescribe.config import DEFAULT_MODEL, Format, Options
 from tubescribe.errors import TubeScribeError
 from tubescribe.exporter import export, to_markdown
@@ -29,7 +29,10 @@ server = MCPServer(
     instructions=(
         "Transcribe online videos or local media files on the user's machine. "
         "Call `video_info` first if you need the title, duration or subtitle languages. "
-        "`transcribe` returns a timestamped Markdown transcript you can summarize or quote."
+        "`transcribe` returns a timestamped Markdown transcript you can summarize or quote. "
+        "`video_frames` shows what is on screen: keyframes in one image plus their times and "
+        "file paths. Images cost more than text, so use it when the transcript and "
+        "description don't say enough, e.g. little speech, slides or on-screen text."
     ),
 )
 
@@ -96,6 +99,49 @@ async def transcribe(
 
     saved = export(transcript, Format.MD, OUTPUT_DIR)
     return f"{to_markdown(transcript)}\n---\nSaved to: {saved}\n"
+
+
+@server.tool(annotations=ToolAnnotations(readOnlyHint=False, openWorldHint=True))
+async def video_frames(
+    source: str,
+    ctx: Context,
+    max_frames: int = frames.DEFAULT_FRAMES,
+    start: float = 0,
+    end: float | None = None,
+) -> list[str | Image]:
+    """Show what is on screen: keyframes as one contact-sheet image, plus text with their times
+    and saved file paths.
+
+    Frames are taken where the picture changes and near-duplicates are dropped. Start with the
+    default and the whole video; to look closer at one part, call again with start/end.
+
+    Args:
+        source: Video URL (YouTube etc.) or absolute path to a local video file.
+        max_frames: At most this many frames (1-16). Fewer frames cost fewer image tokens.
+        start: Start of the range to look at, in seconds.
+        end: End of the range, in seconds. Defaults to the end of the video.
+    """
+
+    def job() -> frames.FrameSet:
+        return frames.run(
+            source,
+            OUTPUT_DIR,
+            max_frames=max_frames,
+            start=start,
+            end=end,
+            on_status=lambda msg: anyio.from_thread.run(ctx.report_progress, 0, None, msg),
+        )
+
+    async with _job_lock:
+        with _user_errors():
+            frame_set = await anyio.to_thread.run_sync(job)
+
+    text = frames.describe(frame_set) + (
+        "\nThe contact sheet is attached as an image. If you can't see it, open the contact "
+        "sheet or the frame files above with an image tool. Frame times line up with "
+        "`transcribe` timestamps.\n"
+    )
+    return [text, Image(path=frame_set.sheet)]
 
 
 def main() -> None:

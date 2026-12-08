@@ -9,7 +9,7 @@ import typer
 from rich.console import Console
 from rich.progress import BarColumn, Progress, SpinnerColumn, TextColumn, TimeElapsedColumn
 
-from tubescribe import __version__, pipeline
+from tubescribe import __version__, frames, pipeline
 from tubescribe.config import DEFAULT_MODEL, DEFAULT_OUTPUT_DIR, Backend, Format, Options
 from tubescribe.errors import TubeScribeError
 from tubescribe.exporter import export
@@ -95,6 +95,39 @@ def transcribe(
     )
     for fmt in opts.formats:
         console.print(f"  → {export(transcript, fmt, opts.output_dir)}")
+
+
+@app.command("frames")
+def keyframes(
+    source: Annotated[str, typer.Argument(help="Video URL or path to a local video file.")],
+    max_frames: Annotated[
+        int,
+        typer.Option(
+            "--max-frames", "-n", help=f"At most this many frames (1-{frames.MAX_FRAMES})."
+        ),
+    ] = frames.DEFAULT_FRAMES,
+    start: Annotated[float, typer.Option(help="Start of the range, in seconds.")] = 0,
+    end: Annotated[float | None, typer.Option(help="End of the range, in seconds.")] = None,
+    output: Annotated[Path, typer.Option("--output", "-o")] = DEFAULT_OUTPUT_DIR,
+) -> None:
+    """Save a video's keyframes (where the picture changes) and a contact sheet of them."""
+    with console.status("Starting") as status:
+        try:
+            frame_set = frames.run(
+                source,
+                output,
+                max_frames=max_frames,
+                start=start,
+                end=end,
+                on_status=lambda msg: status.update(msg),
+            )
+        except TubeScribeError as exc:
+            status.stop()
+            console.print(f"[red]Error:[/red] {exc}")
+            raise typer.Exit(1) from exc
+
+    console.print(f"[green]✓[/green] {len(frame_set.frames)} keyframes")
+    console.print(f"  → {frame_set.sheet}")
 
 
 @app.command()
