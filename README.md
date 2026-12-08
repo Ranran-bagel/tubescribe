@@ -1,7 +1,7 @@
 # TubeScribe
 
 [![CI](https://github.com/Ranran-bagel/tubescribe/actions/workflows/ci.yml/badge.svg)](https://github.com/Ranran-bagel/tubescribe/actions/workflows/ci.yml)
-![Python](https://img.shields.io/badge/python-3.10%E2%80%933.13-blue)
+![Python](https://img.shields.io/badge/python-3.11%E2%80%933.13-blue)
 ![License](https://img.shields.io/badge/license-MIT-green)
 
 **A privacy-first, local video transcription toolkit with subtitle-first extraction, multilingual speech recognition, and LLM-ready exports.**
@@ -25,11 +25,12 @@ tubescribe transcribe "https://www.youtube.com/watch?v=..." --language ja
 
 ## Installation
 
-Requires Python 3.10–3.13 (3.12 recommended).
+Requires Python 3.11–3.13 (3.12 recommended).
 
 ```bash
-# System tools: ffmpeg (audio decoding for MLX), deno (yt-dlp uses it for YouTube's JS challenges)
-brew install ffmpeg deno
+# System tool: ffmpeg (audio decoding for MLX).
+# deno, which yt-dlp needs for YouTube's JS challenges, is installed with the Python package.
+brew install ffmpeg
 
 git clone https://github.com/Ranran-bagel/tubescribe.git
 cd tubescribe
