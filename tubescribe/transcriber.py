@@ -16,14 +16,19 @@ from tubescribe.models import Segment
 # (seconds transcribed, total seconds)
 ProgressCallback = Callable[[float, float], None]
 
+SAMPLE_RATE = 16_000  # Whisper and Silero VAD both work on 16 kHz mono
+
 
 class Engine(Protocol):
     name: str
 
     def transcribe(
         self, audio: Path, language: str | None, on_progress: ProgressCallback | None = None
-    ) -> tuple[list[Segment], str]:
-        """Return the segments and the detected (or given) language."""
+    ) -> tuple[list[Segment], str | None]:
+        """Return the segments and the detected (or given) language.
+
+        No segments means no speech was found, e.g. a music-only video.
+        """
         ...
 
 
@@ -78,11 +83,30 @@ class MlxWhisperEngine:
 
     def transcribe(self, audio, language, on_progress=None):
         import mlx_whisper
+        import numpy as np
+        from faster_whisper import decode_audio
+        from faster_whisper.vad import SpeechTimestampsMap, get_speech_timestamps
+
+        # Whisper makes up text over music and silence ("Thanks for watching!"), so it only
+        # gets the speech, found by the same Silero VAD that faster-whisper's vad_filter uses.
+        samples = decode_audio(str(audio), sampling_rate=SAMPLE_RATE)
+        chunks = get_speech_timestamps(samples, sampling_rate=SAMPLE_RATE)
+        if not chunks:
+            return [], language
+        speech = np.concatenate([samples[c["start"] : c["end"]] for c in chunks])
 
         out = mlx_whisper.transcribe(
-            str(audio), path_or_hf_repo=self._repo, language=language, verbose=None
+            speech, path_or_hf_repo=self._repo, language=language, verbose=None
         )
-        segments = [Segment(s["start"], s["end"], s["text"].strip()) for s in out["segments"]]
+        timeline = SpeechTimestampsMap(chunks, SAMPLE_RATE)  # speech-only time -> original time
+        segments = [
+            Segment(
+                timeline.get_original_time(s["start"]),
+                timeline.get_original_time(s["end"], is_end=True),
+                s["text"].strip(),
+            )
+            for s in out["segments"]
+        ]
         if on_progress and segments:
             on_progress(segments[-1].end, segments[-1].end)
         return segments, out["language"]

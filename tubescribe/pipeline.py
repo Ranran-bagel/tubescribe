@@ -81,6 +81,8 @@ def _transcribe(
         raise TubeScribeError(f"Could not load model '{opts.model}': {exc}") from exc
     on_status(f"Transcribing with {engine.name}")
     segments, language = engine.transcribe(audio, opts.language, on_progress)
+    if not segments:
+        raise TubeScribeError("No speech detected in the audio.")
     return Transcript(
         title=title,
         segments=segments,

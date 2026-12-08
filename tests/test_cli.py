@@ -1,3 +1,5 @@
+from types import SimpleNamespace
+
 from typer.testing import CliRunner
 
 from tubescribe import downloader, pipeline
@@ -41,6 +43,21 @@ def test_missing_file_shows_friendly_error():
     result = runner.invoke(app, ["transcribe", "nope.mp4"])
     assert result.exit_code == 1
     assert "File not found" in result.stdout
+
+
+def test_audio_without_speech_shows_friendly_error(tmp_path, monkeypatch):
+    media = tmp_path / "music.mp3"
+    media.write_bytes(b"")
+    silent = SimpleNamespace(
+        name="fake", transcribe=lambda audio, language, on_progress: ([], None)
+    )
+    monkeypatch.setattr(pipeline, "create_engine", lambda backend, model: silent)
+
+    result = runner.invoke(app, ["transcribe", str(media), "-o", str(tmp_path / "out")])
+
+    assert result.exit_code == 1
+    assert "No speech detected" in result.stdout
+    assert not (tmp_path / "out").exists()
 
 
 def test_url_uses_subtitles_before_whisper(tmp_path, monkeypatch):
