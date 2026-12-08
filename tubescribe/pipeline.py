@@ -46,7 +46,7 @@ def run(
         transcript = downloader.fetch_subtitles(info, opts.language)
         if transcript:
             return transcript
-        on_status("No subtitles found, falling back to Whisper")
+        on_status("No subtitles with speech found, falling back to Whisper")
 
     with tempfile.TemporaryDirectory() as tmp:
         workdir = opts.output_dir if opts.keep_audio else Path(tmp)
