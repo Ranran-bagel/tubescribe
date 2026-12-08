@@ -1,6 +1,6 @@
 # TubeScribe
 
-[![CI](https://github.com/YOUR_USERNAME/tubescribe/actions/workflows/ci.yml/badge.svg)](https://github.com/YOUR_USERNAME/tubescribe/actions/workflows/ci.yml)
+[![CI](https://github.com/Ranran-bagel/tubescribe/actions/workflows/ci.yml/badge.svg)](https://github.com/Ranran-bagel/tubescribe/actions/workflows/ci.yml)
 ![Python](https://img.shields.io/badge/python-3.10%E2%80%933.13-blue)
 ![License](https://img.shields.io/badge/license-MIT-green)
 
@@ -31,7 +31,7 @@ Requires Python 3.10–3.13 (3.12 recommended).
 # System tools: ffmpeg (audio decoding for MLX), deno (yt-dlp uses it for YouTube's JS challenges)
 brew install ffmpeg deno
 
-git clone https://github.com/YOUR_USERNAME/tubescribe.git
+git clone https://github.com/Ranran-bagel/tubescribe.git
 cd tubescribe
 
 poetry install              # faster-whisper backend (all platforms)
