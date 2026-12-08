@@ -1,5 +1,7 @@
 from types import SimpleNamespace
 
+import av
+import numpy as np
 from typer.testing import CliRunner
 
 from tubescribe import downloader, frames, pipeline
@@ -50,6 +52,23 @@ def test_local_file_is_transcribed_and_exported(tmp_path, monkeypatch):
     assert (out / "lecture.srt").exists()
 
 
+def test_local_file_coverage_uses_the_length_of_the_media(tmp_path, monkeypatch):
+    media = tmp_path / "talk.wav"
+    with av.open(str(media), "w") as container:  # 2 seconds of silence
+        stream = container.add_stream("pcm_s16le", rate=8000)
+        frame = av.AudioFrame.from_ndarray(np.zeros((1, 16000), dtype=np.int16), layout="mono")
+        frame.rate = 8000
+        container.mux(stream.encode(frame))
+        container.mux(stream.encode())
+    monkeypatch.setattr(pipeline, "create_engine", lambda backend, model: FakeEngine())
+
+    result = runner.invoke(app, ["transcribe", str(media), "-o", str(tmp_path / "out")])
+
+    assert result.exit_code == 0, result.stdout
+    markdown = (tmp_path / "out" / "talk.md").read_text(encoding="utf-8")
+    assert "- **Speech coverage:** 50% of 00:00:02 (1 segment)" in markdown
+
+
 def test_missing_file_shows_friendly_error():
     result = runner.invoke(app, ["transcribe", "nope.mp4"])
     assert result.exit_code == 1
@@ -93,7 +112,9 @@ def test_url_uses_subtitles_before_whisper(tmp_path, monkeypatch):
 def test_url_falls_back_to_whisper(tmp_path, monkeypatch):
     audio = tmp_path / "abc.webm"
     monkeypatch.setattr(
-        downloader, "fetch_info", lambda url: {"title": "Talk", "description": "About AI"}
+        downloader,
+        "fetch_info",
+        lambda url: {"title": "Talk", "description": "About AI", "duration": 4},
     )
     monkeypatch.setattr(downloader, "fetch_subtitles", lambda info, lang: None)
     monkeypatch.setattr(downloader, "download_audio", lambda url, workdir: audio)
@@ -105,4 +126,6 @@ def test_url_falls_back_to_whisper(tmp_path, monkeypatch):
     assert result.exit_code == 0, result.stdout
     assert "from whisper" in result.stdout
     assert "language: ja" in result.stdout
-    assert "```text\nAbout AI\n```" in (tmp_path / "Talk.md").read_text(encoding="utf-8")
+    markdown = (tmp_path / "Talk.md").read_text(encoding="utf-8")
+    assert "```text\nAbout AI\n```" in markdown
+    assert "- **Speech coverage:** 25% of 00:00:04 (1 segment)" in markdown

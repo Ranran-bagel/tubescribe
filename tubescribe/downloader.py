@@ -54,6 +54,7 @@ def fetch_subtitles(info: dict[str, Any], language: str | None) -> Transcript | 
         origin="subtitles",
         source=info.get("webpage_url", ""),
         description=info.get("description") or "",
+        duration=info.get("duration"),
     )
 
 

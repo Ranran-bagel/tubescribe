@@ -20,6 +20,7 @@ tubescribe transcribe "https://www.youtube.com/watch?v=..." --language ja
 - **Automatic backend selection** — picks MLX on Apple Silicon when installed, otherwise faster-whisper.
 - **Any source** — anything [yt-dlp](https://github.com/yt-dlp/yt-dlp) supports, or local audio/video files.
 - **Four export formats** — `md` (NotebookLM/LLM-friendly, includes the video description), `txt`, `srt`, `json`.
+- **Speech coverage** — the Markdown header says how much of the video has speech, when it starts and the longest stretch without it (e.g. *3% of 00:04:40, first speech at 00:04:28*), so you can tell at a glance that a video tells its story on screen.
 - **MCP server** — Claude, Cursor and other AI clients can call TubeScribe directly: *"summarize this lecture: <URL>"* just works, no copy-pasting.
 - **Live progress** in the terminal with [Rich](https://github.com/Textualize/rich), and streamed to AI clients over MCP.
 - **Keyframes for what's on screen** — frames where the picture changes, tiled into one small contact sheet, so an AI can see slides, demos and on-screen text without the cost of many images. Times and file paths come back as text too, for clients that can't show images.
@@ -116,7 +117,7 @@ The same command works for Cursor and any other MCP client.
 | Tool | What it does |
 | --- | --- |
 | `video_info(url)` | Title, channel, duration, description and available subtitle languages |
-| `transcribe(source, language?, model?, use_subtitles?)` | Returns a timestamped Markdown transcript and saves a copy |
+| `transcribe(source, language?, model?, use_subtitles?)` | Returns a timestamped Markdown transcript and saves a copy. When speech is sparse, it starts with a hint naming the silent stretch to pass to `video_frames` |
 | `video_frames(source, max_frames?, start?, end?)` | Keyframes as one contact-sheet image, plus their times and saved file paths as text |
 
 Transcripts are also saved to `~/TubeScribe/` (override with the `TUBESCRIBE_OUTPUT_DIR` env var).
@@ -126,7 +127,9 @@ Keyframes go to `<title>_frames/` there, and the low-resolution video they come 
 **Keeping image costs down.** `video_frames` takes frames at scene changes instead of a fixed
 interval, drops near-duplicates, splits the range into `max_frames` equal parts so the whole video
 is covered, and tiles everything into one image (384 px per frame). The server tells the AI to
-read the transcript and description first and only ask for frames when they aren't enough.
+read the transcript and description first and only ask for frames when they aren't enough. When
+speech covers less than half the video or a minute or more goes by without it, `transcribe` says so
+up front, so the AI asks for frames where they're needed instead of guessing from a thin transcript.
 
 ### Choosing a model
 
