@@ -10,12 +10,13 @@ import os
 from collections.abc import Iterator
 from contextlib import contextmanager
 from pathlib import Path
-from typing import Any
+from typing import Annotated, Any
 
 import anyio
 from mcp.server.mcpserver import Context, Image, MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
 from mcp.types import ToolAnnotations
+from pydantic import Field
 
 from tubescribe import downloader, frames, pipeline
 from tubescribe.config import DEFAULT_MODEL, Format, Options
@@ -31,8 +32,9 @@ server = MCPServer(
         "Call `video_info` first if you need the title, duration or subtitle languages. "
         "`transcribe` returns a timestamped Markdown transcript you can summarize or quote. "
         "`video_frames` shows what is on screen: keyframes in one image plus their times and "
-        "file paths. Images cost more than text, so use it when the transcript and "
-        "description don't say enough, e.g. little speech, slides or on-screen text."
+        "file paths. Images cost more than text: read the transcript first, use frames only "
+        "when it and the description don't say enough, and choose `max_frames` (1-16, "
+        "default 8) by how much the picture matters."
     ),
 )
 
@@ -105,19 +107,25 @@ async def transcribe(
 async def video_frames(
     source: str,
     ctx: Context,
-    max_frames: int = frames.DEFAULT_FRAMES,
-    start: float = 0,
+    max_frames: Annotated[int, Field(ge=1, le=frames.MAX_FRAMES)] = frames.DEFAULT_FRAMES,
+    start: Annotated[float, Field(ge=0)] = 0,
     end: float | None = None,
 ) -> list[str | Image]:
     """Show what is on screen: keyframes as one contact-sheet image, plus text with their times
     and saved file paths.
 
-    Frames are taken where the picture changes and near-duplicates are dropped. Start with the
-    default and the whole video; to look closer at one part, call again with start/end.
+    Read the transcript first (`transcribe`), then decide how many frames the question needs.
+    Every frame costs image tokens:
+    - 2-4: mostly someone talking, or just to see what the video looks like
+    - 8 (the default when you don't choose): a general overview
+    - 12-16: slides, demos or on-screen text carry the content
+    Frames are taken where the picture changes and near-duplicates are dropped, so you may get
+    fewer. To look closer at a moment the transcript points to ("as you can see here"), call
+    again with start/end around it.
 
     Args:
         source: Video URL (YouTube etc.) or absolute path to a local video file.
-        max_frames: At most this many frames (1-16). Fewer frames cost fewer image tokens.
+        max_frames: At most this many frames, 1-16. Defaults to 8.
         start: Start of the range to look at, in seconds.
         end: End of the range, in seconds. Defaults to the end of the video.
     """

@@ -111,6 +111,15 @@ async def test_video_frames_returns_text_and_the_contact_sheet(tmp_path, monkeyp
 
 
 @pytest.mark.anyio
+async def test_video_frames_lets_the_client_choose_how_many_frames():
+    async with Client(mcp_server.server) as client:
+        tools = {tool.name: tool for tool in (await client.list_tools()).tools}
+    schema = tools["video_frames"].input_schema["properties"]["max_frames"]
+    assert (schema["default"], schema["minimum"], schema["maximum"]) == (8, 1, 16)
+    assert "Read the transcript first" in tools["video_frames"].description
+
+
+@pytest.mark.anyio
 async def test_video_frames_reports_bad_requests():
     async with Client(mcp_server.server) as client:
         result = await client.call_tool("video_frames", {"source": "x.mp4", "max_frames": 99})
