@@ -36,8 +36,8 @@ server = MCPServer(
         "`video_frames` shows what is on screen: keyframes in one image plus their times and "
         "file paths. Images cost more than text: read the transcript first, use frames only "
         "when it and the description don't say enough, and choose `max_frames` (1-16, "
-        "default 8) by how much the picture matters. When `transcribe` finds little or no "
-        "speech, the content is on screen: use `video_frames`."
+        "default 8) by how much the picture matters. When `transcribe` reports low coverage "
+        "or finds no speech, the content is on screen: use `video_frames`."
     ),
 )
 
@@ -108,16 +108,23 @@ async def transcribe(
 
 
 def _coverage_hint(transcript: Transcript) -> str:
-    """A first line pointing the client at `video_frames` when the speech leaves gaps."""
+    """A first line pointing the client at `video_frames` when the transcript leaves gaps."""
     coverage = transcript.coverage()
     if coverage is None or not coverage.is_low:
         return ""
+    label, text = describe_coverage(coverage, transcript.origin)
     start, end = math.floor(coverage.gap[0]), math.ceil(coverage.gap[1])
-    return (
-        f"> **Little speech:** {describe_coverage(coverage)}. What happens without speech is "
-        f"probably on screen: call `video_frames` with start={start}, end={end} to see that "
-        "stretch, or over the whole video with 12-16 frames.\n\n"
+    hint = (
+        f"> **{label} is low:** {text}. What happens in the gaps is probably on screen: call "
+        f"`video_frames` with start={start}, end={end} to see the longest one, or over the "
+        "whole video with 12-16 frames."
     )
+    if transcript.origin == "subtitles":
+        hint += (
+            " Subtitles may leave out speech: to hear whether anyone talks in the gaps, call "
+            "`transcribe` with use_subtitles=false."
+        )
+    return hint + "\n\n"
 
 
 @server.tool(annotations=ToolAnnotations(readOnlyHint=False, openWorldHint=True))
@@ -136,7 +143,7 @@ async def video_frames(
     - 2-4: mostly someone talking, or just to see what the video looks like
     - 8 (the default when you don't choose): a general overview
     - 12-16: slides, demos or on-screen text carry the content, or the transcript covers
-      little of the video (see its "Speech coverage" line)
+      little of the video (see its coverage line)
     Each frame comes from the steadiest shot in its part of the video; blank frames and
     near-duplicates are dropped, so you may get fewer. To look closer at a moment the
     transcript points to ("as you can see here"), call again with start/end around it.

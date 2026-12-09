@@ -5,7 +5,7 @@ from mcp.client import Client
 from PIL import Image
 
 from tubescribe import downloader, frames, mcp_server, pipeline
-from tubescribe.models import Segment
+from tubescribe.models import Segment, Transcript
 
 
 @pytest.fixture
@@ -80,7 +80,7 @@ async def test_transcribe_local_file_streams_progress_and_saves(tmp_path):
 @pytest.mark.parametrize(
     ("length", "hint"),
     [
-        (600.0, "> **Little speech:** 2% of 00:10:00 (2 segments)"),  # speech ends at 0:10
+        (600.0, "> **Speech coverage is low:** 2% of 00:10:00 (2 speech segments)"),
         (10.0, None),  # speech all the way through
         (None, None),  # unknown length
     ],
@@ -99,8 +99,26 @@ async def test_transcribe_points_to_video_frames_when_speech_is_sparse(
     if hint:
         assert text.startswith(hint)  # first thing the client reads
         assert "`video_frames` with start=10, end=600" in text
+        assert "use_subtitles" not in text  # Whisper already listened
     else:
-        assert "Little speech" not in text and "video_frames" not in text
+        assert "is low" not in text and "video_frames" not in text
+
+
+@pytest.mark.anyio
+async def test_sparse_subtitles_also_suggest_letting_whisper_listen(monkeypatch):
+    subtitles = Transcript(
+        "Gadgets", [Segment(268, 280, "Subscribe!")], "en", "subtitles", duration=280.0
+    )
+    monkeypatch.setattr(downloader, "fetch_subtitles", lambda info, language: subtitles)
+
+    async with Client(mcp_server.server) as client:
+        result = await client.call_tool("transcribe", {"source": "https://youtu.be/x"})
+
+    text = result.content[0].text
+    assert text.startswith("> **Subtitle coverage is low:** 4% of 00:04:40 (1 subtitle cue)")
+    assert "`video_frames` with start=0, end=268" in text
+    assert "`transcribe` with use_subtitles=false" in text
+    assert "without speech" not in text  # the subtitles can't tell
 
 
 @pytest.mark.anyio
@@ -150,7 +168,7 @@ async def test_video_frames_lets_the_client_choose_how_many_frames():
     schema = tools["video_frames"].input_schema["properties"]["max_frames"]
     assert (schema["default"], schema["minimum"], schema["maximum"]) == (8, 1, 16)
     assert "Read the transcript first" in tools["video_frames"].description
-    assert "Speech coverage" in tools["video_frames"].description
+    assert "coverage line" in tools["video_frames"].description
 
 
 @pytest.mark.anyio

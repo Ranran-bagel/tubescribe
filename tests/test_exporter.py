@@ -69,17 +69,29 @@ def test_markdown_has_no_description_section_without_one(transcript):
     assert "## Description" not in to_markdown(transcript)
 
 
-def test_markdown_shows_how_much_of_the_video_has_speech(transcript):
-    transcript.duration = 280.0
-    transcript.segments = [Segment(268.0, 280.0, "Thanks for watching.")]
-    assert (
-        "- **Speech coverage:** 4% of 00:04:40 (1 segment), first speech at 00:04:28, "
-        "longest stretch without speech 00:00:00–00:04:28\n"
-    ) in to_markdown(transcript)
+@pytest.mark.parametrize(
+    ("origin", "line"),
+    [
+        (
+            "subtitles",  # a gap in subtitles is only a gap in captions, not proof of silence
+            "- **Subtitle coverage:** 4% of 00:04:40 (2 subtitle cues), first subtitles at "
+            "00:04:28, longest gap without subtitles 00:00:00–00:04:28\n",
+        ),
+        (
+            "whisper",
+            "- **Speech coverage:** 4% of 00:04:40 (2 speech segments), first speech at "
+            "00:04:28, longest gap without speech 00:00:00–00:04:28\n",
+        ),
+    ],
+)
+def test_markdown_shows_how_much_of_the_video_the_transcript_covers(transcript, origin, line):
+    transcript.origin, transcript.duration = origin, 280.0
+    transcript.segments = [Segment(268.0, 275.0, "Thanks for"), Segment(275.0, 280.0, "watching.")]
+    assert line in to_markdown(transcript)
 
 
 def test_markdown_has_no_coverage_line_without_the_video_length(transcript):
-    assert "Speech coverage" not in to_markdown(transcript)
+    assert "coverage" not in to_markdown(transcript)
 
 
 def test_safe_filename_keeps_unicode():
