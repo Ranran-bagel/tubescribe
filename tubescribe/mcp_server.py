@@ -6,6 +6,7 @@ in stdio mode stdout *is* the protocol channel.
 
 from __future__ import annotations
 
+import json
 import math
 import os
 from collections.abc import Iterator
@@ -26,6 +27,7 @@ from tubescribe.exporter import describe_coverage, export, to_markdown
 from tubescribe.models import Transcript
 
 OUTPUT_DIR = Path(os.environ.get("TUBESCRIBE_OUTPUT_DIR", Path.home() / "TubeScribe"))
+HINT_FRAMES = 12  # frames suggested when the transcript misses much of a video
 
 server = MCPServer(
     "tubescribe",
@@ -36,8 +38,9 @@ server = MCPServer(
         "`video_frames` shows what is on screen: keyframes in one image plus their times and "
         "file paths. Images cost more than text: read the transcript first, use frames only "
         "when it and the description don't say enough, and choose `max_frames` (1-16, "
-        "default 8) by how much the picture matters. When `transcribe` reports low coverage "
-        "or finds no speech, the content is on screen: use `video_frames`."
+        "default 8) by how much the picture matters. When `transcribe` reports low coverage, "
+        "make the `video_frames` call it suggests. When it finds no speech at all, the content "
+        "is on screen: use `video_frames` with 12-16 frames."
     ),
 )
 
@@ -104,25 +107,34 @@ async def transcribe(
             transcript = await anyio.to_thread.run_sync(job)
 
     saved = export(transcript, Format.MD, OUTPUT_DIR)
-    return f"{_coverage_hint(transcript)}{to_markdown(transcript)}\n---\nSaved to: {saved}\n"
+    hint = _coverage_hint(transcript, source)
+    return f"{hint}{to_markdown(transcript)}\n---\nSaved to: {saved}\n"
 
 
-def _coverage_hint(transcript: Transcript) -> str:
-    """A first line pointing the client at `video_frames` when the transcript leaves gaps."""
+def _coverage_hint(transcript: Transcript, source: str) -> str:
+    """A first line with a ready-made `video_frames` call when the transcript leaves gaps.
+
+    One call to copy rather than options: given a choice, clients tend to pick the cheapest.
+    """
     coverage = transcript.coverage()
     if coverage is None or not coverage.is_low:
         return ""
     label, text = describe_coverage(coverage, transcript.origin)
-    start, end = math.floor(coverage.gap[0]), math.ceil(coverage.gap[1])
+    call: dict[str, Any] = {"source": source}
+    if coverage.is_sparse:
+        where = "Most of this video is probably shown on screen rather than said"
+    else:  # one long gap in an otherwise covered video: look only there
+        call |= {"start": math.floor(coverage.gap[0]), "end": math.ceil(coverage.gap[1])}
+        where = "What happens in the longest gap is probably shown on screen"
+    call["max_frames"] = HINT_FRAMES
     hint = (
-        f"> **{label} is low:** {text}. What happens in the gaps is probably on screen: call "
-        f"`video_frames` with start={start}, end={end} to see the longest one, or over the "
-        "whole video with 12-16 frames."
+        f"> **{label} is low:** {text}. {where}, so the transcript alone can't say what it "
+        f"shows. Call this next: `video_frames` {json.dumps(call, ensure_ascii=False)}"
     )
     if transcript.origin == "subtitles":
         hint += (
-            " Subtitles may leave out speech: to hear whether anyone talks in the gaps, call "
-            "`transcribe` with use_subtitles=false."
+            "\n> Subtitles may leave out speech: if it matters whether anyone talks in the "
+            "gaps, `transcribe` with use_subtitles=false lets Whisper listen."
         )
     return hint + "\n\n"
 

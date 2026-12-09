@@ -117,7 +117,7 @@ The same command works for Cursor and any other MCP client.
 | Tool | What it does |
 | --- | --- |
 | `video_info(url)` | Title, channel, duration, description and available subtitle languages |
-| `transcribe(source, language?, model?, use_subtitles?)` | Returns a timestamped Markdown transcript and saves a copy. When coverage is low, it starts with a hint naming the longest gap to pass to `video_frames` |
+| `transcribe(source, language?, model?, use_subtitles?)` | Returns a timestamped Markdown transcript and saves a copy. When coverage is low, it starts with a ready-made `video_frames` call: 12 frames over the whole video, or over the gap when only one stretch is missing |
 | `video_frames(source, max_frames?, start?, end?)` | Keyframes as one contact-sheet image, plus their times and saved file paths as text |
 
 Transcripts are also saved to `~/TubeScribe/` (override with the `TUBESCRIBE_OUTPUT_DIR` env var).
@@ -130,7 +130,8 @@ frames don't land on transitions, title cards or a black intro. It skips blank f
 near-duplicates and tiles everything into one image (384 px per frame). The server tells the AI to
 read the transcript and description first and only ask for frames when they aren't enough. When
 the transcript covers less than half the video or leaves a gap of a minute or more, `transcribe` says
-so up front, so the AI asks for frames where they're needed instead of guessing from a thin transcript.
+so up front and hands the AI one `video_frames` call to make, so it looks where the transcript is
+missing instead of guessing from a thin transcript.
 
 ### Choosing a model
 

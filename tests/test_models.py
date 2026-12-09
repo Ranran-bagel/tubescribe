@@ -30,14 +30,15 @@ def test_coverage_is_unknown_without_a_duration_or_speech():
 
 
 @pytest.mark.parametrize(
-    ("segments", "duration", "low"),
+    ("segments", "duration", "low", "sparse"),
     [
-        ([(268, 280)], 280, True),  # music video: one line at the end
-        ([(0, 20), (30, 45)], 100, True),  # 35% speech, no silent minute
-        ([(0, 25), (35, 60)], 100, False),  # exactly half
-        ([(0, 600), (660, 1200)], 1200, True),  # a lecture with a silent one-minute demo
-        ([(0, 600), (659, 1200)], 1200, False),
+        ([(268, 280)], 280, True, True),  # music video: one line at the end
+        ([(0, 20), (30, 45)], 100, True, True),  # 35% speech, no silent minute
+        ([(0, 25), (35, 60)], 100, False, False),  # exactly half
+        ([(0, 600), (660, 1200)], 1200, True, False),  # a lecture with a silent one-minute demo
+        ([(0, 600), (659, 1200)], 1200, False, False),
     ],
 )
-def test_coverage_is_low_with_little_speech_or_a_silent_minute(segments, duration, low):
-    assert coverage(segments, duration).is_low is low
+def test_coverage_is_low_with_little_speech_or_a_silent_minute(segments, duration, low, sparse):
+    c = coverage(segments, duration)
+    assert (c.is_low, c.is_sparse) == (low, sparse)
