@@ -66,7 +66,7 @@ def test_local_file_coverage_uses_the_length_of_the_media(tmp_path, monkeypatch)
 
     assert result.exit_code == 0, result.stdout
     markdown = (tmp_path / "out" / "talk.md").read_text(encoding="utf-8")
-    assert "- **Speech coverage:** 50% of 00:00:02 (1 segment)" in markdown
+    assert "- **Speech coverage:** 50% of 00:00:02 (1 speech segment)" in markdown
 
 
 def test_missing_file_shows_friendly_error():
@@ -128,4 +128,4 @@ def test_url_falls_back_to_whisper(tmp_path, monkeypatch):
     assert "language: ja" in result.stdout
     markdown = (tmp_path / "Talk.md").read_text(encoding="utf-8")
     assert "```text\nAbout AI\n```" in markdown
-    assert "- **Speech coverage:** 25% of 00:00:04 (1 segment)" in markdown
+    assert "- **Speech coverage:** 25% of 00:00:04 (1 speech segment)" in markdown

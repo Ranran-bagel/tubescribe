@@ -8,9 +8,15 @@ from dataclasses import asdict
 from pathlib import Path
 
 from tubescribe.config import Format
-from tubescribe.models import Coverage, Segment, Transcript
+from tubescribe.models import Coverage, Origin, Segment, Transcript
 
 MD_SECTION_SECONDS = 60
+# A gap in subtitles only means nothing was captioned there; Whisper runs VAD, so its gaps
+# mean no speech was heard. Coverage is worded for where the transcript came from.
+_COVERAGE_WORDS: dict[Origin, tuple[str, str, str]] = {
+    "subtitles": ("Subtitle coverage", "subtitle cue", "subtitles"),
+    "whisper": ("Speech coverage", "speech segment", "speech"),
+}
 
 
 def timestamp(seconds: float, *, srt: bool = False) -> str:
@@ -48,7 +54,8 @@ def to_markdown(t: Transcript) -> str:
         f"- **Transcribed from:** {t.origin}",
     ]
     if coverage := t.coverage():  # tells a reader (or an AI) when the content is on screen
-        lines.append(f"- **Speech coverage:** {describe_coverage(coverage)}")
+        label, text = describe_coverage(coverage, t.origin)
+        lines.append(f"- **{label}:** {text}")
     lines.append("")
     if t.description:  # verbatim: keeps line breaks and can't pass for headings or transcript
         lines += ["## Description", "", "```text", t.description.strip(), "```", ""]
@@ -73,13 +80,14 @@ def safe_filename(name: str, max_length: int = 80) -> str:
     return cleaned[:max_length] or "transcript"
 
 
-def describe_coverage(c: Coverage) -> str:
-    """'4% of 00:04:40 (1 segment), first speech at 00:04:28, longest stretch ...'"""
+def describe_coverage(c: Coverage, origin: Origin) -> tuple[str, str]:
+    """('Subtitle coverage', '3% of 00:04:40 (7 subtitle cues), first subtitles at ...')"""
+    label, unit, what = _COVERAGE_WORDS[origin]
     plural = "" if c.segments == 1 else "s"
-    return (
-        f"{c.ratio:.0%} of {timestamp(c.duration)} ({c.segments} segment{plural}), "
-        f"first speech at {timestamp(c.first)}, "
-        f"longest stretch without speech {timestamp(c.gap[0])}–{timestamp(c.gap[1])}"
+    return label, (
+        f"{c.ratio:.0%} of {timestamp(c.duration)} ({c.segments} {unit}{plural}), "
+        f"first {what} at {timestamp(c.first)}, "
+        f"longest gap without {what} {timestamp(c.gap[0])}–{timestamp(c.gap[1])}"
     )
 
 
