@@ -14,12 +14,13 @@ RED, GREEN, BLUE = (255, 0, 0), (0, 255, 0), (0, 0, 255)
 
 
 def make_video(path: Path, scenes=(RED, GREEN, BLUE), fps=10) -> Path:
-    """One second of solid color per scene."""
+    """One second per scene: its color with a white patch in the corner (not a blank frame)."""
     with av.open(str(path), "w") as container:
         stream = container.add_stream("mpeg4", rate=fps)
         stream.width, stream.height, stream.pix_fmt = 160, 90, "yuv420p"
         for color in scenes:
             pixels = np.full((90, 160, 3), color, dtype=np.uint8)
+            pixels[:30, :50] = 255
             for _ in range(fps):
                 container.mux(stream.encode(av.VideoFrame.from_ndarray(pixels, format="rgb24")))
         container.mux(stream.encode())
@@ -62,10 +63,33 @@ def test_run_looks_only_at_the_requested_range(video, tmp_path):
     assert (frame_set.start, frame_set.end) == (1, 2)
 
 
+def picture(seed: int) -> np.ndarray:
+    """A random grayscale thumbnail: not blank, and unlike any other seed's."""
+    return np.random.default_rng(seed).random((36, 64), dtype=np.float32)
+
+
+BLACK = np.zeros((36, 64), dtype=np.float32)
+
+
 def test_pick_drops_frames_that_look_the_same():
     times = [i * 0.5 for i in range(20)]
-    still = [np.zeros((36, 64), dtype=np.float32)] * 20
-    assert frames.pick(times, still, max_frames=8) == [1]
+    assert frames.pick(times, [picture(0)] * 20, max_frames=8) == [1]
+
+
+def test_pick_skips_a_black_intro_even_when_it_is_the_longest_shot():
+    times = [i * 0.5 for i in range(10)]
+    assert frames.pick(times, [BLACK] * 6 + [picture(0)] * 4, max_frames=1) == [8]
+
+
+def test_pick_takes_the_middle_of_the_longest_shot_not_a_title_card():
+    times = [i * 0.5 for i in range(10)]
+    title_card, shot = [picture(1)] * 2, [picture(2)] * 8
+    assert frames.pick(times, title_card + shot, max_frames=1) == [6]
+
+
+def test_pick_still_shows_one_frame_of_a_blank_video():
+    times = [i * 0.5 for i in range(6)]
+    assert frames.pick(times, [BLACK] * 6, max_frames=3) == [3]
 
 
 def test_describe_lists_times_and_files(video, tmp_path):

@@ -1,8 +1,9 @@
 """Keyframes: the frames where a video's picture changes, for AI clients to look at.
 
-Built to keep image costs low: frames are taken at scene changes rather than at a fixed
-interval, near-duplicates are dropped, their number is capped, and they are tiled into one
-small contact sheet, so a client looks at one image instead of many. Every frame is also
+Built to keep image costs low: each frame comes from the steadiest shot in its part of the
+video rather than at a fixed interval, blank frames and near-duplicates are dropped, their
+number is capped, and they are tiled into one small contact sheet, so a client looks at one
+image instead of many. Every frame is also
 saved as a file and `describe` lists times and paths as text, for clients that drop images.
 """
 
@@ -29,6 +30,8 @@ MAX_FRAMES = 16
 SAMPLE_INTERVAL = 0.5  # seconds between the frames compared to find scene changes
 THUMB_SIZE = (64, 36)  # grayscale thumbnails: enough to notice a cut, cheap to compare
 SAME_PICTURE = 0.03  # mean thumbnail difference (0-1) below which two frames are duplicates
+CUT = 0.08  # mean thumbnail difference (0-1) from the previous sample that starts a new shot
+BLANK = 0.03  # thumbnail standard deviation below which a frame is blank (black, one color)
 TILE_WIDTH = 384  # contact sheet tiles: small enough to be cheap, big enough to read
 SHEET_COLUMNS = 4
 FRAME_WIDTH = 960  # saved frame files, for a closer look
@@ -129,27 +132,34 @@ def pick(times: list[float], thumbs: list[np.ndarray], max_frames: int) -> list[
     """Indices of the frames to keep.
 
     The sampled range is split into `max_frames` equal slices, so the whole video is covered.
-    Each slice contributes the sample just after its biggest picture change (past any
-    transition), unless that looks the same as a frame already kept.
+    Each slice contributes the middle of its longest shot (the samples between two cuts):
+    steady shots are the clearest, while the moments around a cut are often transitions and
+    title cards. Blank frames are skipped, and so is a frame that looks the same as one
+    already kept.
     """
     import numpy as np
 
     if not times:
         return []
-    change = [1.0] + [float(np.abs(b - a).mean()) for a, b in pairwise(thumbs)]
+    change = [0.0] + [float(np.abs(b - a).mean()) for a, b in pairwise(thumbs)]
     width = (times[-1] - times[0]) / max_frames or 1.0
-    biggest: dict[int, int] = {}  # slice -> index of the sample with the biggest change
+    shots: dict[int, list[list[int]]] = {}  # slice -> its shots, as lists of sample indices
     for i, time in enumerate(times):
         slot = min(int((time - times[0]) / width), max_frames - 1)
-        if slot not in biggest or change[i] > change[biggest[slot]]:
-            biggest[slot] = i
+        if slot not in shots or change[i] >= CUT:
+            shots.setdefault(slot, []).append([])
+        if thumbs[i].std() >= BLANK:
+            shots[slot][-1].append(i)
 
     kept: list[int] = []
-    for slot in sorted(biggest):
-        i = min(biggest[slot] + 1, len(times) - 1)
+    for slot in sorted(shots):
+        longest = max(shots[slot], key=len)
+        if not longest:
+            continue  # nothing but blank frames in this slice
+        i = longest[len(longest) // 2]
         if all(np.abs(thumbs[i] - thumbs[k]).mean() >= SAME_PICTURE for k in kept):
             kept.append(i)
-    return kept
+    return kept or [len(times) // 2]  # blank all the way through: one frame shows that
 
 
 def grab(video: Path, times: list[float]) -> list[Image]:

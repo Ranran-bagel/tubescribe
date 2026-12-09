@@ -23,7 +23,7 @@ tubescribe transcribe "https://www.youtube.com/watch?v=..." --language ja
 - **Speech coverage** — the Markdown header says how much of the video has speech, when it starts and the longest stretch without it (e.g. *3% of 00:04:40, first speech at 00:04:28*), so you can tell at a glance that a video tells its story on screen.
 - **MCP server** — Claude, Cursor and other AI clients can call TubeScribe directly: *"summarize this lecture: <URL>"* just works, no copy-pasting.
 - **Live progress** in the terminal with [Rich](https://github.com/Textualize/rich), and streamed to AI clients over MCP.
-- **Keyframes for what's on screen** — frames where the picture changes, tiled into one small contact sheet, so an AI can see slides, demos and on-screen text without the cost of many images. Times and file paths come back as text too, for clients that can't show images.
+- **Keyframes for what's on screen** — the clearest frame from each part of the video, tiled into one small contact sheet, so an AI can see slides, demos and on-screen text without the cost of many images. Times and file paths come back as text too, for clients that can't show images.
 
 ## Installation
 
@@ -124,9 +124,10 @@ Transcripts are also saved to `~/TubeScribe/` (override with the `TUBESCRIBE_OUT
 Keyframes go to `<title>_frames/` there, and the low-resolution video they come from is cached in
 `.videos/`, so looking closer at one part of a video doesn't download it again.
 
-**Keeping image costs down.** `video_frames` takes frames at scene changes instead of a fixed
-interval, drops near-duplicates, splits the range into `max_frames` equal parts so the whole video
-is covered, and tiles everything into one image (384 px per frame). The server tells the AI to
+**Keeping image costs down.** `video_frames` splits the range into `max_frames` equal parts so the
+whole video is covered, and takes one frame from the middle of each part's longest steady shot, so
+frames don't land on transitions, title cards or a black intro. It skips blank frames, drops
+near-duplicates and tiles everything into one image (384 px per frame). The server tells the AI to
 read the transcript and description first and only ask for frames when they aren't enough. When
 speech covers less than half the video or a minute or more goes by without it, `transcribe` says so
 up front, so the AI asks for frames where they're needed instead of guessing from a thin transcript.

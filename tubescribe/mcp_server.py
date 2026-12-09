@@ -137,9 +137,9 @@ async def video_frames(
     - 8 (the default when you don't choose): a general overview
     - 12-16: slides, demos or on-screen text carry the content, or the transcript covers
       little of the video (see its "Speech coverage" line)
-    Frames are taken where the picture changes and near-duplicates are dropped, so you may get
-    fewer. To look closer at a moment the transcript points to ("as you can see here"), call
-    again with start/end around it.
+    Each frame comes from the steadiest shot in its part of the video; blank frames and
+    near-duplicates are dropped, so you may get fewer. To look closer at a moment the
+    transcript points to ("as you can see here"), call again with start/end around it.
 
     Args:
         source: Video URL (YouTube etc.) or absolute path to a local video file.
