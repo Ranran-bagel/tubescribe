@@ -32,9 +32,14 @@ class Coverage:
         return self.speech / self.duration
 
     @property
+    def is_sparse(self) -> bool:
+        """Less than half the video is covered: most of it is probably told on screen."""
+        return self.ratio < 0.5
+
+    @property
     def is_low(self) -> bool:
-        """Speech covers less than half the video, or nothing is said for a minute or more."""
-        return self.ratio < 0.5 or self.gap[1] - self.gap[0] >= 60
+        """Sparse, or a minute or more goes by without anything in the transcript."""
+        return self.is_sparse or self.gap[1] - self.gap[0] >= 60
 
 
 @dataclass

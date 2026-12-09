@@ -1,5 +1,8 @@
 """End-to-end tests through a real in-memory MCP client (no network, no models)."""
 
+import json
+from types import SimpleNamespace
+
 import pytest
 from mcp.client import Client
 from PIL import Image
@@ -98,10 +101,29 @@ async def test_transcribe_points_to_video_frames_when_speech_is_sparse(
     text = result.content[0].text
     if hint:
         assert text.startswith(hint)  # first thing the client reads
-        assert "`video_frames` with start=10, end=600" in text
+        call = json.dumps({"source": str(media), "max_frames": 12})  # one call, whole video
+        assert f"Call this next: `video_frames` {call}" in text
         assert "use_subtitles" not in text  # Whisper already listened
     else:
         assert "is low" not in text and "video_frames" not in text
+
+
+@pytest.mark.anyio
+async def test_one_long_gap_gets_a_video_frames_call_for_just_that_gap(tmp_path, monkeypatch):
+    media = tmp_path / "lecture.mp4"
+    media.write_bytes(b"")
+    talk = [Segment(0, 600, "Intro."), Segment(660, 1200, "As you saw in the demo...")]
+    engine = SimpleNamespace(
+        name="fake", transcribe=lambda audio, language, on_progress: (talk, "en")
+    )
+    monkeypatch.setattr(pipeline, "create_engine", lambda backend, model: engine)
+    monkeypatch.setattr(pipeline, "_media_duration", lambda path: 1200.0)
+
+    async with Client(mcp_server.server) as client:
+        result = await client.call_tool("transcribe", {"source": str(media)})
+
+    call = json.dumps({"source": str(media), "start": 600, "end": 660, "max_frames": 12})
+    assert f"Call this next: `video_frames` {call}" in result.content[0].text
 
 
 @pytest.mark.anyio
@@ -116,7 +138,7 @@ async def test_sparse_subtitles_also_suggest_letting_whisper_listen(monkeypatch)
 
     text = result.content[0].text
     assert text.startswith("> **Subtitle coverage is low:** 4% of 00:04:40 (1 subtitle cue)")
-    assert "`video_frames` with start=0, end=268" in text
+    assert '`video_frames` {"source": "https://youtu.be/x", "max_frames": 12}' in text
     assert "`transcribe` with use_subtitles=false" in text
     assert "without speech" not in text  # the subtitles can't tell
 
